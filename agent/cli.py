@@ -5,13 +5,14 @@ Command line for the agent.
     python -m agent sync --from-snapshot    # ...or from the snapshot in this repository
     python -m agent tables                  # what the agent can see
     python -m agent sql "SELECT ..."        # run SQL through the same guardrails the model gets
+    python -m agent ask "How many kwacha for a dollar today?"   # needs ANTHROPIC_API_KEY
 """
 
 import argparse
 import logging
 import sys
 
-from agent import database, safe_sql
+from agent import assistant, database, safe_sql
 from agent.logs import setup_logging
 
 log = logging.getLogger("agent.cli")
@@ -60,6 +61,22 @@ def cmd_sql(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_ask(args: argparse.Namespace) -> int:
+    """Asks Claude one question and prints the answer and the SQL it ran."""
+    answer = assistant.ask(args.question)
+    print(answer.text)
+    if args.show_sql:
+        for step in answer.steps:
+            print(f"\n-- {'ok' if step.ok else 'REFUSED/FAILED'} ({step.seconds:.2f} s)")
+            print(step.input.get("query", step.input))
+    print(
+        f"\n[{answer.status}, {answer.model_calls} model call(s), "
+        f"{len(answer.steps)} tool call(s), {answer.seconds:.1f} s]",
+        file=sys.stderr,
+    )
+    return 0 if answer.status == "answered" else 1
+
+
 # -------------------------------
 # Wiring
 # -------------------------------
@@ -77,6 +94,11 @@ def build_parser() -> argparse.ArgumentParser:
     sql = commands.add_parser("sql", help="run one query through the guardrails")
     sql.add_argument("query")
     sql.set_defaults(handler=cmd_sql)
+
+    ask = commands.add_parser("ask", help="ask Claude a question about the data")
+    ask.add_argument("question")
+    ask.add_argument("--show-sql", action="store_true", help="print every query it ran")
+    ask.set_defaults(handler=cmd_ask)
     return parser
 
 

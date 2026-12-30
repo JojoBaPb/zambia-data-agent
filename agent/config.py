@@ -23,6 +23,14 @@ class Settings(BaseSettings):
     snapshot_dir: Path = Path("snapshot")
 
     # -------------------------------
+    # Claude (the API key comes from ANTHROPIC_API_KEY, never from this file)
+    # -------------------------------
+    model: str = "claude-opus-5-5"
+    effort: str = "medium"  # low, medium, high, xhigh or max: how hard Claude thinks
+    max_tokens: int = 16000  # Per reply; an answer that hits it is marked "incomplete"
+    max_steps: int = 8  # Requests per question before we stop (and stop paying)
+
+    # -------------------------------
     # Guardrails for SQL the model writes
     # -------------------------------
     max_rows: int = 200  # Rows sent back per query (enough to answer, cheap in tokens)

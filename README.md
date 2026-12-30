@@ -30,6 +30,27 @@ the agent's own read-only database by `python -m agent sync`. Raw tables and the
 never copied, so no question can reach them. A Parquet snapshot from 13 November 2026 is kept
 in `snapshot/` (about 220 KB) so the agent and its tests work without the pipeline.
 
+## 💬 Asking Questions
+
+```bash
+# PowerShell: $env:ANTHROPIC_API_KEY="sk-ant-..."    bash: export ANTHROPIC_API_KEY=sk-ant-...
+python -m agent ask "How many kwacha did a US dollar cost on the newest day?" --show-sql
+```
+
+Claude (`claude-opus-5-5`, effort `medium`) gets the data guide and one tool, `run_sql`. It
+writes a query, the guardrails decide whether it runs, the result (or the reason it was
+refused) goes back to Claude, and it repeats until it can answer, at most 8 requests per
+question. The loop is written by hand in `agent/assistant.py` so every step is visible.
+
+Following the Claude API docs: thinking stays on and `effort` sets how hard Claude thinks;
+`tool_choice` stays `auto` (forcing a tool is an error on this model) with `strict` tool
+schemas; the system prompt is cached because it's identical for every question; and every
+`stop_reason` is handled (`refusal`, `max_tokens`, `tool_use`). If Claude declines a request,
+the API's server-side fallback retries it on a model it picks for that case.
+
+Tests use a scripted fake Claude for the loop, and the **real Anthropic SDK over a fake
+network** to prove the SDK accepts the exact request. No test spends money.
+
 ## 📖 The Data Guide
 
 A model can only write good SQL for tables it understands. `agent/data_guide.yaml` explains
@@ -70,6 +91,7 @@ pytest
 |---|---|
 | Language | Python 3.14 |
 | Data | DuckDB (a read-only copy of the pipeline's marts) |
+| Model | Claude Opus 5.5 via the Anthropic Python SDK |
 | SQL checks | sqlglot |
 | Data guide | YAML (pyyaml) |
 | Settings | pydantic-settings |
