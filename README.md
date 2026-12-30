@@ -1,4 +1,4 @@
-<h1 align="center">🤖 Zambia Data Agent</h1>
+<h1 align="center">Zambia Data Agent</h1>
 
 <p align="center">
 Ask questions about Zambia's economy in plain English. Claude answers from tested data, behind
@@ -16,19 +16,19 @@ Bank of Zambia exchange rates since 2006, ZamStats inflation by group, and World
 for Zambia and its eight neighbours, all tested by dbt. This project puts a language model on
 top of it, and spends most of its effort on the parts that make that safe and checkable.
 
-## ✨ What This Demonstrates
+## What This Demonstrates
 
-- 🛡 **Guardrails tested against real attacks** – a read-only DuckDB connection still let SQL read
+- **Guardrails tested against real attacks** – a read-only DuckDB connection still let SQL read
   system files, attach other databases and write files. Four layers stop all of it, each tested alone.
-- 🔐 **Least privilege by construction** – the agent gets its own copy of only the tested tables.
-- 🔁 **An agent loop written out by hand** – every `stop_reason` handled, refusals fed back so
+- **Least privilege by construction** – the agent gets its own copy of only the tested tables.
+- **An agent loop written out by hand** – every `stop_reason` handled, refusals fed back so
   Claude fixes its own SQL, a step limit, and the request checked through the real SDK.
-- 🔎 **Retrieval with citations** – BM25 over 10,779 passages from 59 ZamStats bulletins.
-- 📊 **An evaluation, not a demo** – 30 questions whose answers are checked against the data,
+- **Retrieval with citations** – BM25 over 10,779 passages from 59 ZamStats bulletins.
+- **An evaluation, not a demo** – 30 questions whose answers are checked against the data,
   a no-AI baseline (12/30) to beat, and free re-scoring of saved runs in CI.
-- 🧾 **Traces and cost** – every question's model calls, tool calls, seconds and dollars.
+- **Traces and cost** – every question's model calls, tool calls, seconds and dollars.
 
-## 🔄 How It Works
+## How It Works
 
 ```mermaid
 flowchart LR
@@ -41,7 +41,7 @@ flowchart LR
     C -.-> T[Trace: tokens, seconds, cost]
 ```
 
-## 📏 Real Numbers
+## Real Numbers
 
 Measured on 13 November 2026.
 
@@ -54,7 +54,7 @@ Measured on 13 November 2026.
 | Evaluation: Claude Opus 5.5 | **not run yet** (needs an API key; see below) |
 | Automated tests (none call Claude, none use the internet) | 146 |
 
-## ⚙️ Getting Started
+## Getting Started
 
 ```bash
 python -m venv venv
@@ -81,7 +81,7 @@ python -m agent traces
 Docker: `docker build -t zambia-agent .` then
 `docker run --rm -e ANTHROPIC_API_KEY zambia-agent ask "..."`.
 
-## 🛡 SQL Guardrails
+## SQL Guardrails
 
 1. **A locked-down connection:** read-only, `enable_external_access = false` (no files,
    network, `ATTACH`, `COPY TO` or extensions), then `lock_configuration = true`.
@@ -89,7 +89,7 @@ Docker: `docker build -t zambia-agent .` then
    allow-list, no table functions. Refusals say why, so Claude can fix its query.
 3. **At most 200 rows** come back. 4. **A 10-second timeout** interrupts runaway queries.
 
-## 💬 The Agent
+## The Agent
 
 Claude (`claude-opus-5-5`, effort `medium`) gets instructions, a data guide (every table and
 column explained, with what the data covers right now) and two tools: `run_sql` and
@@ -99,7 +99,7 @@ tool is an error on this model); the system prompt is cached; `refusal`, `max_to
 errors are handled; server-side fallback retries a declined request on another model; at most
 8 requests per question.
 
-## 📊 The Evaluation
+## The Evaluation
 
 30 questions in `evals/questions.yaml`: exchange rates (including the 2013 rebasing),
 inflation, both together, the neighbours, three "why" questions and three the agent must
@@ -107,13 +107,13 @@ decline. Scored by rules (a number within a tolerance, required words, or a clea
 CI runs the baseline (minimum 12) and re-scores every saved Claude run in `evals/results/` for
 free. See [docs/failure-cases.md](docs/failure-cases.md) for where things go wrong.
 
-## 🧾 Traces
+## Traces
 
 One JSON line per question in `data/traces/<date>.jsonl`: each model call (seconds, tokens,
 stop reason), each tool call, and the cost. `python -m agent traces` gives median and p95
 seconds, tool calls per question, and total cost.
 
-## ⚖️ Decisions and Trade-offs
+## Decisions and Trade-offs
 
 - **Its own copy of the data** instead of the pipeline's warehouse: least privilege and no lock
   fights, at the price of syncing ([adr/0001](docs/adr/0001-the-agent-gets-its-own-copy.md)).
@@ -126,7 +126,7 @@ seconds, tool calls per question, and total cost.
 - **Rule-based scoring with a baseline:** cheap and repeatable, but generous, so answers still
   get read by a person ([adr/0005](docs/adr/0005-an-evaluation-with-a-baseline.md)).
 
-## 🛠 Tech Stack
+## Tech Stack
 
 | Component | Technology |
 |---|---|
@@ -137,8 +137,12 @@ seconds, tool calls per question, and total cost.
 | Data guide | YAML (pyyaml) |
 | CI | GitHub Actions (lint, tests, evaluation) |
 
-## 🤖 How I Built This
+## How I Built This
 
-I planned and wrote this project with an AI pair-programmer, one commit at a time, and studied,
-ran and tested every stage before committing it. The guardrail findings, the baseline score and
-the timings come from running it on the real data.
+I built this repository across 8 staged commits with an AI pair-programmer: for each stage I read through the change, reviewed the diff, ran `ruff` and `pytest`, and committed it myself before moving on. A few things I verified directly on Ubuntu 26.04 / Python 3.14.11:
+
+- Caught a missing dependency in a clean venv: DuckDB 2.0.0 raised `ModuleNotFoundError: No module named 'pytz'` when reading UTC timestamps from `meta.sync` in `describe_sync()`, so I pinned `pytz==2026.6` in `requirements.txt` (`d21c420`).
+- Reproduced the plain `read_only=True` DuckDB leak directly on Linux by reading `/etc/passwd` via `read_csv`, confirming why `enable_external_access = False` and `lock_configuration = true` are needed in `agent/safe_sql.py`.
+- Built and smoke-tested the `Dockerfile` (`python:3.14-slim`) using a temporary wheelhouse mounted from my WSL pip cache (`20.0s` build; `docker run --rm zambia-agent tables` returned all 8 snapshot tables with newest rate `2026-11-13`). The uncached container PyPI download stalled around `19.8 kB/s` on `duckdb-2.0.0` and was canceled before finishing, so uncached build time was not measured.
+
+The automated suite (`146` tests), SQL guardrails, bulletin search, tracing, and `12/30` keyword baseline are all verified locally. The paid Claude Opus 5.5 evaluation has not been run yet—I will add the real score, cost, latency, and failure notes once I run it against the `2026-11-13` snapshot.
