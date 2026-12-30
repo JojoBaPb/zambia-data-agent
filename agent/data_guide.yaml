@@ -1,0 +1,103 @@
+# What every table and column means, in the words the model reads before writing SQL.
+# Tests check this file against the real database: every column must be described here,
+# and nothing described here may be missing from the database.
+
+tables:
+  marts.fct_kwacha_daily:
+    about: Bank of Zambia daily average exchange rates, one row per published day and currency.
+    grain: one row per (rate_date, currency). Only working days appear.
+    columns:
+      rate_date: The day of the rate (DATE).
+      currency: USD, EUR, GBP or ZAR.
+      kwacha_per_unit: >
+        New kwacha (ZMW) for ONE unit of the currency, e.g. 20.42 means K20.42 per US dollar.
+        Before 2013 BoZ published in old kwacha (ZMK); those rates are already divided by
+        1,000 here, so the whole series is comparable.
+      published_in: ZMK (before 2013, converted) or ZMW.
+      change_pct: >
+        % change since the previous published day for that currency. Positive = the kwacha
+        got WEAKER (more kwacha per unit). NULL on the first day.
+
+  marts.fct_kwacha_monthly:
+    about: Monthly summary of the daily rates.
+    grain: one row per (month, currency). month is the first day of the month.
+    columns:
+      month: First day of the month (DATE), e.g. 2026-10-01 means October 2026.
+      currency: USD, EUR, GBP or ZAR.
+      average_rate: Average kwacha per unit over the month's published days.
+      month_end_rate: The last published rate of the month.
+      days_published: How many days had a rate.
+      change_vs_last_year_pct: >
+        % change of average_rate against the same month a year earlier. Positive = weaker
+        kwacha. NULL when there is no month a year earlier.
+
+  marts.fct_inflation_monthly:
+    about: Annual inflation by CPI group from ZamStats' monthly bulletins.
+    grain: one row per (month, group_code). month is the first day of the month.
+    columns:
+      month: First day of the month the inflation figure is for (DATE).
+      group_code: "COICOP division: '00' = All items (the headline inflation rate), '01' = food and non-alcoholic beverages, ... '12'."
+      group_name: Readable name of the group.
+      weight: Share of household spending, out of 1000 (All items = 1000).
+      annual_rate_pct: >
+        Annual inflation in percent: how much prices rose since the same month a year
+        earlier. The headline figure is group_code = '00'.
+      reported_in: The bulletin month the figure was taken from (newest bulletin wins).
+
+  marts.mart_inflation_vs_kwacha:
+    about: One row per month with headline inflation, food inflation and the kwacha against the dollar.
+    grain: one row per month.
+    columns:
+      month: First day of the month (DATE).
+      inflation_pct: Headline annual inflation (All items), percent.
+      food_inflation_pct: Annual food inflation, percent.
+      kwacha_per_usd: Average kwacha per US dollar that month.
+      kwacha_vs_usd_change_pct: >
+        % change of kwacha_per_usd against the same month a year earlier. Positive = the
+        kwacha got weaker against the dollar.
+
+  marts.fct_country_indicators:
+    about: World Bank indicators for Zambia and its eight neighbours, by year.
+    grain: one row per (iso3, indicator, year).
+    columns:
+      country_name: Readable country name.
+      iso3: Three-letter country code (ZMB = Zambia).
+      shares_border_with_zambia: true for the eight neighbours, false for Zambia itself.
+      indicator: >
+        One of inflation_pct, gdp_growth_pct, gdp_per_person_usd, official_rate_per_usd,
+        population, unemployment_pct (see reference.indicators).
+      year: The year (INTEGER).
+      value: The value, in the indicator's unit.
+
+  reference.cpi_groups:
+    about: The 13 CPI groups.
+    grain: one row per group_code.
+    columns:
+      group_code: "'00' to '12'."
+      group_name: Readable name.
+
+  reference.countries:
+    about: Zambia and its eight neighbours.
+    grain: one row per iso3.
+    columns:
+      iso3: Three-letter code.
+      country_name: Readable name.
+      shares_border_with_zambia: true for neighbours.
+
+  reference.indicators:
+    about: The World Bank indicators in fct_country_indicators.
+    grain: one row per indicator.
+    columns:
+      indicator: World Bank code (e.g. WB_WDI_FP_CPI_TOTL_ZG).
+      short_name: The name used in fct_country_indicators.indicator.
+      description: What it measures and its unit.
+
+# Things that trip people up (and models). Shown to the model as they are.
+rules:
+  - "Months are stored as the FIRST DAY of the month: October 2026 is DATE '2026-10-01'."
+  - "Headline inflation means fct_inflation_monthly with group_code = '00' (or mart_inflation_vs_kwacha.inflation_pct)."
+  - "Kwacha per unit going UP means the kwacha got WEAKER."
+  - "The newest data is limited: check max(rate_date) or max(month) instead of assuming a date exists."
+  - "The newest month in fct_kwacha_monthly is usually still running (few days_published): say so, or use the last complete month."
+  - Inflation by group is only available from October 2020 onwards (older bulletins could not be read).
+  - "World Bank figures are yearly and usually a year or two behind."

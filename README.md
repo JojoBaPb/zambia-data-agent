@@ -30,6 +30,14 @@ the agent's own read-only database by `python -m agent sync`. Raw tables and the
 never copied, so no question can reach them. A Parquet snapshot from 13 November 2026 is kept
 in `snapshot/` (about 220 KB) so the agent and its tests work without the pipeline.
 
+## 📖 The Data Guide
+
+A model can only write good SQL for tables it understands. `agent/data_guide.yaml` explains
+every table and column in plain words (units, what "up" means, how months are stored, the 2013
+kwacha rebasing, which month is still running), and the agent adds what the data covers right
+now, read from the database. Tests fail if a column exists without a description, or the
+other way round, so the guide can't drift from the data.
+
 ## 🛡 SQL Guardrails
 
 The model writes SQL; `agent/safe_sql.py` decides whether it runs. Measured before writing it:
@@ -63,5 +71,6 @@ pytest
 | Language | Python 3.14 |
 | Data | DuckDB (a read-only copy of the pipeline's marts) |
 | SQL checks | sqlglot |
+| Data guide | YAML (pyyaml) |
 | Settings | pydantic-settings |
 | CI | GitHub Actions |
