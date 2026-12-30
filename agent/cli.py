@@ -8,13 +8,14 @@ Command line for the agent.
     python -m agent ask "How many kwacha for a dollar today?"   # needs ANTHROPIC_API_KEY
     python -m agent index-bulletins        # read the pipeline's bulletin PDFs for searching
     python -m agent search "fuel prices October 2026"   # search them by hand
+    python -m agent traces                  # questions so far: speed, tool calls, cost
 """
 
 import argparse
 import logging
 import sys
 
-from agent import assistant, bulletins, database, safe_sql
+from agent import assistant, bulletins, database, safe_sql, tracing
 from agent.logs import setup_logging
 
 log = logging.getLogger("agent.cli")
@@ -64,16 +65,18 @@ def cmd_sql(args: argparse.Namespace) -> int:
 
 
 def cmd_ask(args: argparse.Namespace) -> int:
-    """Asks Claude one question and prints the answer and the SQL it ran."""
+    """Asks Claude one question and prints the answer, the SQL it ran and what it cost."""
     answer = assistant.ask(args.question)
     print(answer.text)
     if args.show_sql:
         for step in answer.steps:
             print(f"\n-- {'ok' if step.ok else 'REFUSED/FAILED'} ({step.seconds:.2f} s)")
             print(step.input.get("query", step.input))
+    cost = tracing.answer_cost(answer)
     print(
         f"\n[{answer.status}, {answer.model_calls} model call(s), "
-        f"{len(answer.steps)} tool call(s), {answer.seconds:.1f} s]",
+        f"{len(answer.steps)} tool call(s), {answer.seconds:.1f} s, "
+        f"${cost if cost is not None else '?'}]",
         file=sys.stderr,
     )
     return 0 if answer.status == "answered" else 1
@@ -96,6 +99,13 @@ def cmd_index_bulletins(args: argparse.Namespace) -> int:
 def cmd_search(args: argparse.Namespace) -> int:
     """Searches the bulletins the way Claude's search_bulletins tool does."""
     print(bulletins.search(args.query))
+    return 0
+
+
+def cmd_traces(args: argparse.Namespace) -> int:
+    """Summarises every traced question so far."""
+    for name, value in tracing.summary(tracing.read()).items():
+        print(f"{name:<20} {value}")
     return 0
 
 
@@ -129,6 +139,10 @@ def build_parser() -> argparse.ArgumentParser:
     search = commands.add_parser("search", help="search the bulletin text")
     search.add_argument("query")
     search.set_defaults(handler=cmd_search)
+
+    commands.add_parser("traces", help="speed, tool calls and cost so far").set_defaults(
+        handler=cmd_traces
+    )
     return parser
 
 

@@ -32,6 +32,7 @@ class Settings(BaseSettings):
     effort: str = "medium"  # low, medium, high, xhigh or max: how hard Claude thinks
     max_tokens: int = 16000  # Per reply; an answer that hits it is marked "incomplete"
     max_steps: int = 8  # Requests per question before we stop (and stop paying)
+    tracing: bool = True  # Write every answer to data/traces/<date>.jsonl
 
     # -------------------------------
     # Guardrails for SQL the model writes

@@ -51,6 +51,25 @@ the API's server-side fallback retries it on a model it picks for that case.
 Tests use a scripted fake Claude for the loop, and the **real Anthropic SDK over a fake
 network** to prove the SDK accepts the exact request. No test spends money.
 
+## 🧾 Traces, Speed and Cost
+
+An agent is a loop that spends money, so every question is written down: one JSON line per
+question in `data/traces/<date>.jsonl` with the answer, every model call (seconds, tokens,
+why it stopped), every tool call (the SQL, whether it was refused, seconds) and the cost in
+dollars from the token counts. `python -m agent traces` sums it up:
+
+```text
+questions            30
+statuses             {'answered': ..., 'gave_up': ..., 'refused': ...}
+median_seconds       ...
+p95_seconds          ...         <- 95 of 100 questions were faster than this
+average_tool_calls   ...
+total_cost_usd       ...
+```
+
+Prices per million tokens come from the Claude API docs (Opus 5.5: $4 in, $20 out, $0.20 for
+cached reads; cache writes cost 1.25x input). They change, so check them before quoting a cost.
+
 ## 🔎 Searching the Bulletins
 
 The tables say inflation was 6.3% in October 2026; only ZamStats' bulletin says **why**. So the

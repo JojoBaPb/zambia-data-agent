@@ -24,7 +24,7 @@ from dataclasses import dataclass, field
 
 import anthropic
 
-from agent import bulletins, data_guide, safe_sql
+from agent import bulletins, data_guide, safe_sql, tracing
 from agent.config import settings
 
 log = logging.getLogger("agent.assistant")
@@ -107,11 +107,24 @@ class Step:
 
 
 @dataclass
+class ModelCall:
+    """One request to Claude: how long it took, what it used, why it stopped."""
+
+    seconds: float
+    input_tokens: int
+    output_tokens: int
+    cache_read_tokens: int
+    cache_write_tokens: int
+    stop_reason: str
+
+
+@dataclass
 class Answer:
     question: str
     text: str = ""
     status: str = "answered"  # answered, refused, gave_up, incomplete or error
     steps: list[Step] = field(default_factory=list)
+    calls: list[ModelCall] = field(default_factory=list)
     model_calls: int = 0
     input_tokens: int = 0
     output_tokens: int = 0
@@ -193,8 +206,9 @@ def ask(question: str, create: Callable | None = None) -> Answer:
     try:
         create = create or make_client()  # Inside the try: a missing profile fails right here
         for _ in range(settings.max_steps):
+            began = time.monotonic()
             response = create(**request(messages, system))
-            count_usage(answer, response)
+            count_usage(answer, response, time.monotonic() - began)
 
             # 1. Claude declined (and so did the fallback, if one ran)
             if response.stop_reason == "refusal":
@@ -251,13 +265,24 @@ def ask(question: str, create: Callable | None = None) -> Answer:
         answer.text = NO_CREDENTIALS
 
     answer.seconds = time.monotonic() - started
+    if settings.tracing:
+        tracing.record(answer)
     return answer
 
 
-def count_usage(answer: Answer, response) -> None:
-    answer.model_calls += 1
+def count_usage(answer: Answer, response, seconds: float) -> None:
     usage = response.usage
-    answer.input_tokens += usage.input_tokens or 0
-    answer.output_tokens += usage.output_tokens or 0
-    answer.cache_read_tokens += getattr(usage, "cache_read_input_tokens", 0) or 0
-    answer.cache_write_tokens += getattr(usage, "cache_creation_input_tokens", 0) or 0
+    call = ModelCall(
+        seconds=round(seconds, 3),
+        input_tokens=usage.input_tokens or 0,
+        output_tokens=usage.output_tokens or 0,
+        cache_read_tokens=getattr(usage, "cache_read_input_tokens", 0) or 0,
+        cache_write_tokens=getattr(usage, "cache_creation_input_tokens", 0) or 0,
+        stop_reason=response.stop_reason,
+    )
+    answer.calls.append(call)
+    answer.model_calls += 1
+    answer.input_tokens += call.input_tokens
+    answer.output_tokens += call.output_tokens
+    answer.cache_read_tokens += call.cache_read_tokens
+    answer.cache_write_tokens += call.cache_write_tokens
