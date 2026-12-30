@@ -50,7 +50,7 @@ class QueryResult:
     def as_text(self) -> str:
         """Formats a compact, readable table for the model (and for people reading traces)."""
         lines = [" | ".join(self.columns)]
-        lines += [" | ".join(_cell(v) for v in row) for row in self.rows]
+        lines += [" | ".join(cell(v) for v in row) for row in self.rows]
         if self.truncated:
             lines.append(f"(only the first {len(self.rows)} rows are shown)")
         if not self.rows:
@@ -58,7 +58,7 @@ class QueryResult:
         return "\n".join(lines)
 
 
-def _cell(value) -> str:
+def cell(value) -> str:
     if value is None:
         return "NULL"
     if isinstance(value, (date, datetime)):

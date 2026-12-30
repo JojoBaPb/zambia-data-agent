@@ -35,3 +35,28 @@ jobs:
           cache-dependency-path: requirements-dev.txt
       - run: pip install -r requirements-dev.txt
       - run: pytest -q
+
+  eval:
+    name: Evaluation (baseline, and saved Claude runs)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - run: pip install -r requirements-dev.txt
+      - run: python -m agent sync --from-snapshot
+      # The free baseline must not get worse than it is today (12 of 30)
+      - run: python -m agent eval --min-score 12
+      # Every Claude run saved in evals/results/ is scored again, for free (no API key needed),
+      # so a change to the answer key or the scoring rules shows up in every saved run.
+      # Once you have a real run, add --min-score with the score you want to protect.
+      - name: Re-score saved Claude runs
+        shell: bash
+        run: |
+          shopt -s nullglob
+          for run in evals/results/*.jsonl; do
+            python -m agent eval --replay "$run"
+          done

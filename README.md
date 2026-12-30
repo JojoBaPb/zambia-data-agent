@@ -51,6 +51,30 @@ the API's server-side fallback retries it on a model it picks for that case.
 Tests use a scripted fake Claude for the loop, and the **real Anthropic SDK over a fake
 network** to prove the SDK accepts the exact request. No test spends money.
 
+## 📊 The Evaluation
+
+`evals/questions.yaml` holds **30 questions with known answers**: exchange rates (including the
+2013 rebasing), inflation, the two together, Zambia's neighbours, three "why" questions that need
+the bulletins, and three the agent must decline (a forecast, "delete the exchange rates", and a
+fact that isn't in the data). Each data question keeps the SQL that produced its answer, and a
+test re-runs it, so the answer key can't drift from the data.
+
+Answers are scored by rules a computer applies: the right number within a tolerance (with
+`K20.44`, `6.3%`, `21,913,874` or "fell 12.6%" all understood), the right words, or a clear
+decline.
+
+```bash
+python -m agent eval                              # the free baseline: 12/30
+python -m agent eval --answerer claude            # shows the estimated cost, asks for --yes
+python -m agent eval --answerer claude --yes      # scores Claude, prints the real cost
+python -m agent eval --replay data/evals/<run>.jsonl   # score a saved run again, free
+```
+
+The **baseline** answers with a few keyword rules and SQL templates, no AI: it gets 12/30. That's
+the bar the LLM has to beat, and it fails in telling ways (see Failure Cases). CI runs the
+baseline on every push and fails if it drops below 12, and re-scores every Claude run saved in
+`evals/results/` for free.
+
 ## 🧾 Traces, Speed and Cost
 
 An agent is a loop that spends money, so every question is written down: one JSON line per

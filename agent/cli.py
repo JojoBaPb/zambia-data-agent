@@ -9,13 +9,16 @@ Command line for the agent.
     python -m agent index-bulletins        # read the pipeline's bulletin PDFs for searching
     python -m agent search "fuel prices October 2026"   # search them by hand
     python -m agent traces                  # questions so far: speed, tool calls, cost
+    python -m agent eval                    # score the free baseline on the 30 questions
+    python -m agent eval --answerer claude --yes   # score Claude (costs money)
+    python -m agent eval --replay data/evals/claude-....jsonl   # re-score a saved run, free
 """
 
 import argparse
 import logging
 import sys
 
-from agent import assistant, bulletins, database, safe_sql, tracing
+from agent import assistant, baseline, bulletins, database, evaluation, safe_sql, tracing
 from agent.logs import setup_logging
 
 log = logging.getLogger("agent.cli")
@@ -109,6 +112,59 @@ def cmd_traces(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_eval(args: argparse.Namespace) -> int:
+    """Scores an answerer on the evaluation questions. Exit code 1 below --min-score."""
+    questions = evaluation.load_questions(include_bulletins=not args.no_bulletins)
+    newest_rate = str(database.describe_sync()[2])
+    if not args.replay and newest_rate != evaluation.ANSWER_KEY_NEWEST_RATE:
+        print(
+            f"Warning: the answer key is for the snapshot (newest rate "
+            f"{evaluation.ANSWER_KEY_NEWEST_RATE}) but your data's newest rate is {newest_rate}: "
+            "questions about the newest day will fail. Run: python -m agent sync --from-snapshot",
+            file=sys.stderr,
+        )
+
+    if args.replay:
+        name, answer_fn = "replay", evaluation.replay_answers(args.replay)
+    elif args.answerer == "baseline":
+        name = "baseline"
+
+        def answer_fn(question: dict) -> dict:
+            return {"answer": baseline.answer(question["question"]), "status": "answered"}
+
+    else:
+        name = settings_model_name()
+        estimate = len(questions) * assistant.settings.estimated_cost_per_question_usd
+        if not args.yes:
+            print(
+                f"This asks Claude {len(questions)} questions: roughly ${estimate:.2f} "
+                f"(a guess; the real cost is printed at the end). Add --yes to run it.",
+                file=sys.stderr,
+            )
+            return 2
+
+        def answer_fn(question: dict) -> dict:
+            answer = assistant.ask(question["question"])
+            cost = tracing.answer_cost(answer)
+            print(f"  {question['id']}: {answer.status} in {answer.seconds:.1f} s", file=sys.stderr)
+            return {
+                "answer": answer.text,
+                "status": answer.status,
+                "seconds": round(answer.seconds, 2),
+                "cost_usd": str(cost) if cost is not None else None,
+            }
+
+    results = evaluation.run(answer_fn, questions)
+    print(evaluation.report(results))
+    print(f"Saved to {evaluation.save(results, name)}")
+    passed = sum(r.passed for r in results)
+    return 1 if args.min_score is not None and passed < args.min_score else 0
+
+
+def settings_model_name() -> str:
+    return f"claude-{assistant.settings.model.removeprefix('claude-')}-{assistant.settings.effort}"
+
+
 # -------------------------------
 # Wiring
 # -------------------------------
@@ -143,6 +199,14 @@ def build_parser() -> argparse.ArgumentParser:
     commands.add_parser("traces", help="speed, tool calls and cost so far").set_defaults(
         handler=cmd_traces
     )
+
+    evals = commands.add_parser("eval", help="score answers on the evaluation questions")
+    evals.add_argument("--answerer", choices=["baseline", "claude"], default="baseline")
+    evals.add_argument("--replay", help="score answers saved by an earlier run (free)")
+    evals.add_argument("--yes", action="store_true", help="yes, spend money asking Claude")
+    evals.add_argument("--no-bulletins", action="store_true", help="skip the 3 'why' questions")
+    evals.add_argument("--min-score", type=int, help="exit code 1 if fewer pass (for CI)")
+    evals.set_defaults(handler=cmd_eval)
     return parser
 
 
