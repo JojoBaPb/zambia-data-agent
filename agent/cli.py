@@ -1,0 +1,68 @@
+"""
+Command line for the agent.
+
+    python -m agent sync                    # copy the tested tables from the pipeline's warehouse
+    python -m agent sync --from-snapshot    # ...or from the snapshot in this repository
+    python -m agent tables                  # what the agent can see
+"""
+
+import argparse
+import logging
+import sys
+
+from agent import database
+from agent.logs import setup_logging
+
+log = logging.getLogger("agent.cli")
+
+
+# -------------------------------
+# Commands
+# -------------------------------
+def cmd_sync(args: argparse.Namespace) -> int:
+    """Builds (or rebuilds) the agent's own copy of the data."""
+    try:
+        counts = (
+            database.sync_from_snapshot()
+            if args.from_snapshot
+            else database.sync_from_warehouse(args.warehouse)
+        )
+    except FileNotFoundError as error:
+        print(f"{error}\nTip: python -m agent sync --from-snapshot", file=sys.stderr)
+        return 1
+    for table, rows in counts.items():
+        print(f"{table:<35} {rows:>7} rows")
+    return 0
+
+
+def cmd_tables(args: argparse.Namespace) -> int:
+    """Lists the tables the agent can see, and how fresh they are."""
+    synced_from, synced_at, newest_rate = database.describe_sync()
+    print(f"Synced from {synced_from} at {synced_at:%Y-%m-%d %H:%M}; newest rate {newest_rate}")
+    with database.connect() as con:
+        for table in database.TABLES:
+            rows = con.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
+            print(f"  {table:<35} {rows:>7} rows")
+    return 0
+
+
+# -------------------------------
+# Wiring
+# -------------------------------
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="agent", description="Zambia data agent")
+    commands = parser.add_subparsers(dest="command", required=True)
+
+    sync = commands.add_parser("sync", help="copy the tested tables the agent may read")
+    sync.add_argument("--from-snapshot", action="store_true", help="use snapshot/*.parquet")
+    sync.add_argument("--warehouse", help="path to the pipeline's warehouse.duckdb")
+    sync.set_defaults(handler=cmd_sync)
+
+    commands.add_parser("tables", help="what the agent can see").set_defaults(handler=cmd_tables)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    setup_logging()
+    args = build_parser().parse_args(argv)
+    return args.handler(args)

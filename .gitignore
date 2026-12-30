@@ -1,0 +1,18 @@
+venv/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.coverage
+.vscode/
+.idea/
+.env
+
+# The agent's database, traces and other generated files (rebuilt with `python -m agent sync`)
+data/
+*.duckdb
+*.building
+
+# Learning notes and tutorials (kept out of the repository)
+Tutorial*.md
