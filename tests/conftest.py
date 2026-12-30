@@ -19,6 +19,7 @@ def isolated_settings(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "data_dir", tmp_path / "data")
     monkeypatch.setattr(settings, "agent_db_path", tmp_path / "data" / "agent.duckdb")
     monkeypatch.setattr(settings, "snapshot_dir", SNAPSHOT)
+    monkeypatch.setattr(settings, "bulletins_db_path", tmp_path / "data" / "bulletins.duckdb")
 
 
 @pytest.fixture

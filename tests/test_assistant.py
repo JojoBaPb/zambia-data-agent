@@ -23,7 +23,8 @@ def test_the_request_follows_the_claude_api_rules(agent_db):
     assert request["thinking"] == {"type": "adaptive"}
     assert request["output_config"] == {"effort": "medium"}
     assert "tool_choice" not in request  # Forcing a tool is an error on this model
-    assert request["tools"][0]["strict"] is True
+    assert [t["name"] for t in request["tools"]] == ["run_sql", "search_bulletins"]
+    assert all(t["strict"] for t in request["tools"])
     assert request["fallbacks"] == "default"
     assert request["betas"] == ["server-side-fallback-2026-07-01"]
 

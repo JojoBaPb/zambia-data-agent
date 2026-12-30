@@ -21,6 +21,9 @@ class Settings(BaseSettings):
     pipeline_warehouse_path: Path = Path("../zambia-data-pipeline/data/warehouse.duckdb")
     # ...or the Parquet snapshot in this repository (13 November 2026), for CI and first runs
     snapshot_dir: Path = Path("snapshot")
+    # The bulletin PDFs the pipeline downloaded, and the search index built from them
+    bulletins_dir: Path = Path("../zambia-data-pipeline/data/zamstats")
+    bulletins_db_path: Path = Path("data/bulletins.duckdb")
 
     # -------------------------------
     # Claude (the API key comes from ANTHROPIC_API_KEY, never from this file)

@@ -6,13 +6,15 @@ Command line for the agent.
     python -m agent tables                  # what the agent can see
     python -m agent sql "SELECT ..."        # run SQL through the same guardrails the model gets
     python -m agent ask "How many kwacha for a dollar today?"   # needs ANTHROPIC_API_KEY
+    python -m agent index-bulletins        # read the pipeline's bulletin PDFs for searching
+    python -m agent search "fuel prices October 2026"   # search them by hand
 """
 
 import argparse
 import logging
 import sys
 
-from agent import assistant, database, safe_sql
+from agent import assistant, bulletins, database, safe_sql
 from agent.logs import setup_logging
 
 log = logging.getLogger("agent.cli")
@@ -77,6 +79,26 @@ def cmd_ask(args: argparse.Namespace) -> int:
     return 0 if answer.status == "answered" else 1
 
 
+def cmd_index_bulletins(args: argparse.Namespace) -> int:
+    """Reads every bulletin PDF into the search index."""
+    try:
+        counts = bulletins.index_bulletins(args.folder)
+    except FileNotFoundError as error:
+        print(error, file=sys.stderr)
+        return 1
+    print(
+        f"{counts['bulletins']} bulletins, {counts['chunks']} passages "
+        f"({counts['skipped']} files skipped)"
+    )
+    return 0
+
+
+def cmd_search(args: argparse.Namespace) -> int:
+    """Searches the bulletins the way Claude's search_bulletins tool does."""
+    print(bulletins.search(args.query))
+    return 0
+
+
 # -------------------------------
 # Wiring
 # -------------------------------
@@ -99,6 +121,14 @@ def build_parser() -> argparse.ArgumentParser:
     ask.add_argument("question")
     ask.add_argument("--show-sql", action="store_true", help="print every query it ran")
     ask.set_defaults(handler=cmd_ask)
+
+    index = commands.add_parser("index-bulletins", help="read the bulletin PDFs for searching")
+    index.add_argument("--folder", help="folder with the PDFs (default: the pipeline's)")
+    index.set_defaults(handler=cmd_index_bulletins)
+
+    search = commands.add_parser("search", help="search the bulletin text")
+    search.add_argument("query")
+    search.set_defaults(handler=cmd_search)
     return parser
 
 

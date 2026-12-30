@@ -51,6 +51,23 @@ the API's server-side fallback retries it on a model it picks for that case.
 Tests use a scripted fake Claude for the loop, and the **real Anthropic SDK over a fake
 network** to prove the SDK accepts the exact request. No test spends money.
 
+## 🔎 Searching the Bulletins
+
+The tables say inflation was 6.3% in October 2026; only ZamStats' bulletin says **why**. So the
+agent has a second tool, `search_bulletins`, over the text of the monthly bulletins the
+pipeline downloaded:
+
+```bash
+python -m agent index-bulletins                       # reads the pipeline's PDFs (a one-off, slow)
+python -m agent search "inflation October 2026 fuel"  # what Claude's tool sees
+```
+
+Pages are cut into paragraph-sized passages and ranked with **BM25** (the classic search-engine
+formula: rare words that appear often in a passage count most), in plain Python. Every result
+carries its citation, e.g. `[ZamStats, The Monthly, October 2026, page 3]`, and Claude is told
+to quote only what the passages say and cite them. The bulletins stay on your computer; nothing
+from them is stored in this repository (the tests write their own small PDFs).
+
 ## 📖 The Data Guide
 
 A model can only write good SQL for tables it understands. `agent/data_guide.yaml` explains
@@ -93,6 +110,7 @@ pytest
 | Data | DuckDB (a read-only copy of the pipeline's marts) |
 | Model | Claude Opus 5.5 via the Anthropic Python SDK |
 | SQL checks | sqlglot |
+| Bulletin search | pdfplumber + BM25 (plain Python) |
 | Data guide | YAML (pyyaml) |
 | Settings | pydantic-settings |
 | CI | GitHub Actions |

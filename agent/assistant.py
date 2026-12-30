@@ -24,7 +24,7 @@ from dataclasses import dataclass, field
 
 import anthropic
 
-from agent import data_guide, safe_sql
+from agent import bulletins, data_guide, safe_sql
 from agent.config import settings
 
 log = logging.getLogger("agent.assistant")
@@ -37,8 +37,11 @@ How to work:
 - Use the run_sql tool to look up every number you give. Never answer a number from memory.
 - Check what dates exist before assuming (the newest month may not be there yet).
 - If a query is refused or fails, read the reason, fix the query and try again.
+- For WHY questions (what drove inflation, which prices rose), use search_bulletins: it
+  searches the text of ZamStats' monthly bulletins. Quote only what the results say, and cite
+  the bulletin and page, for example (ZamStats, The Monthly, October 2026, page 3).
 - If the data can't answer the question (a forecast, an opinion, something not in these
-  tables), say so plainly instead of guessing.
+  tables or bulletins), say so plainly instead of guessing.
 
 How to answer:
 - Start with the answer in one or two sentences, with the number, its unit and its date,
@@ -62,6 +65,28 @@ RUN_SQL_TOOL = {
         "type": "object",
         "properties": {
             "query": {"type": "string", "description": "One DuckDB SELECT statement."},
+        },
+        "required": ["query"],
+        "additionalProperties": False,
+    },
+    "strict": True,
+}
+
+
+SEARCH_BULLETINS_TOOL = {
+    "name": "search_bulletins",
+    "description": (
+        "Searches the text of ZamStats' monthly bulletins (The Monthly) and returns the 5 best "
+        "matching passages, each with its bulletin month and page. Use it for explanations the "
+        "tables don't hold, e.g. which prices drove inflation in a given month."
+    ),
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "query": {
+                "type": "string",
+                "description": "Search words, e.g. 'annual inflation October 2026 non-food fuel'.",
+            },
         },
         "required": ["query"],
         "additionalProperties": False,
@@ -119,7 +144,7 @@ def system_prompt() -> list[dict]:
 
 
 def tools() -> list[dict]:
-    return [RUN_SQL_TOOL]
+    return [RUN_SQL_TOOL, SEARCH_BULLETINS_TOOL]
 
 
 def request(messages: list, system: list[dict]) -> dict:
@@ -143,6 +168,8 @@ def request(messages: list, system: list[dict]) -> dict:
 # -------------------------------
 def run_tool(name: str, tool_input: dict) -> tuple[str, bool]:
     """Returns (text for Claude, ok). Errors go back to Claude so it can fix its query."""
+    if name == "search_bulletins":
+        return bulletins.search(tool_input["query"]), True
     if name != "run_sql":
         return f"Unknown tool {name!r}.", False
     try:
