@@ -1,3 +1,4 @@
 # Only what the agent imports directly; pip installs their dependencies.
 duckdb==2.0.0
 pydantic-settings==2.16.2
+sqlglot==30.31.0

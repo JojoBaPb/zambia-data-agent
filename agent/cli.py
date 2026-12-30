@@ -4,13 +4,14 @@ Command line for the agent.
     python -m agent sync                    # copy the tested tables from the pipeline's warehouse
     python -m agent sync --from-snapshot    # ...or from the snapshot in this repository
     python -m agent tables                  # what the agent can see
+    python -m agent sql "SELECT ..."        # run SQL through the same guardrails the model gets
 """
 
 import argparse
 import logging
 import sys
 
-from agent import database
+from agent import database, safe_sql
 from agent.logs import setup_logging
 
 log = logging.getLogger("agent.cli")
@@ -46,6 +47,19 @@ def cmd_tables(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_sql(args: argparse.Namespace) -> int:
+    """Runs one query through the guardrails and prints the result (or why it was refused)."""
+    try:
+        print(safe_sql.run(args.query).as_text())
+    except safe_sql.UnsafeQuery as error:
+        print(f"REFUSED: {error}", file=sys.stderr)
+        return 2
+    except safe_sql.QueryFailed as error:
+        print(f"FAILED: {error}", file=sys.stderr)
+        return 1
+    return 0
+
+
 # -------------------------------
 # Wiring
 # -------------------------------
@@ -59,6 +73,10 @@ def build_parser() -> argparse.ArgumentParser:
     sync.set_defaults(handler=cmd_sync)
 
     commands.add_parser("tables", help="what the agent can see").set_defaults(handler=cmd_tables)
+
+    sql = commands.add_parser("sql", help="run one query through the guardrails")
+    sql.add_argument("query")
+    sql.set_defaults(handler=cmd_sql)
     return parser
 
 

@@ -23,6 +23,12 @@ class Settings(BaseSettings):
     snapshot_dir: Path = Path("snapshot")
 
     # -------------------------------
+    # Guardrails for SQL the model writes
+    # -------------------------------
+    max_rows: int = 200  # Rows sent back per query (enough to answer, cheap in tokens)
+    query_timeout_seconds: float = 10.0  # A query running longer than this is stopped
+
+    # -------------------------------
     # Logging
     # -------------------------------
     log_level: str = "INFO"
