@@ -10,7 +10,7 @@ tables:
       rate_date: The day of the rate (DATE).
       currency: USD, EUR, GBP or ZAR.
       kwacha_per_unit: >
-        New kwacha (ZMW) for ONE unit of the currency, e.g. 20.42 means K20.42 per US dollar.
+        New kwacha (ZMW) for ONE unit of the currency, e.g. 20.44 means K20.44 per US dollar.
         Before 2013 BoZ published in old kwacha (ZMK); those rates are already divided by
         1,000 here, so the whole series is comparable.
       published_in: ZMK (before 2013, converted) or ZMW.

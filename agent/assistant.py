@@ -45,9 +45,9 @@ How to work:
 
 How to answer:
 - Start with the answer in one or two sentences, with the number, its unit and its date,
-  for example "K20.42 per US dollar on 13 November 2026".
+  for example "K20.44 per US dollar on 13 November 2026".
 - Then, briefly, how you got it (which table, which months).
-- Use plain words. Kwacha amounts as K20.42. Percentages with one decimal place.
+- Use plain words. Kwacha amounts as K20.44. Percentages with one decimal place.
 """
 
 NO_CREDENTIALS = (
