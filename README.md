@@ -80,6 +80,7 @@ python -m agent traces
 
 Docker: `docker build -t zambia-agent .` then
 `docker run --rm -e ANTHROPIC_API_KEY zambia-agent ask "..."`.
+Built and smoke-tested on `python:3.14-slim` (`docker run --rm zambia-agent tables` returned all 8 snapshot tables; built from a local pip wheelhouse mount, uncached PyPI build time not measured).
 
 ## SQL Guardrails
 
@@ -115,16 +116,13 @@ seconds, tool calls per question, and total cost.
 
 ## Decisions and Trade-offs
 
-- **Its own copy of the data** instead of the pipeline's warehouse: least privilege and no lock
-  fights, at the price of syncing ([adr/0001](docs/adr/0001-the-agent-gets-its-own-copy.md)).
-- **Four guardrail layers**, because "read-only" turned out not to mean safe
-  ([adr/0002](docs/adr/0002-four-layers-of-sql-guardrails.md)).
-- **A hand-written loop** instead of a framework: more code, every step visible
-  ([adr/0003](docs/adr/0003-a-hand-written-agent-loop.md)).
-- **BM25, not embeddings:** no extra service, but it matches words, not meanings
-  ([adr/0004](docs/adr/0004-bm25-not-embeddings.md)).
-- **Rule-based scoring with a baseline:** cheap and repeatable, but generous, so answers still
-  get read by a person ([adr/0005](docs/adr/0005-an-evaluation-with-a-baseline.md)).
+- **Its own copy of the data instead of the pipeline's warehouse.** Least privilege and no lock fights, at the price of syncing ([adr/0001](docs/adr/0001-the-agent-gets-its-own-copy.md)).
+- **Four guardrail layers, not just read-only.** Found the hard way: a plain `read_only=True` DuckDB connection still let `read_csv` read `/etc/passwd` on Linux and system files on Windows ([adr/0002](docs/adr/0002-four-layers-of-sql-guardrails.md)).
+- **A hand-written loop instead of a framework.** More code to own, but every `stop_reason`, retry and token count stays visible ([adr/0003](docs/adr/0003-a-hand-written-agent-loop.md)).
+- **BM25, not embeddings.** No extra service, API key or cost, at the price of matching words rather than meanings ([adr/0004](docs/adr/0004-bm25-not-embeddings.md)).
+- **Rule-based scoring with a baseline.** Cheap, repeatable and runnable in CI, but generous—answers still need a person to read them ([adr/0005](docs/adr/0005-an-evaluation-with-a-baseline.md)).
+- **Pinned transitive dependency after a clean-venv failure.** DuckDB 2.0.0 needed `pytz` to read UTC timestamps from `meta.sync` on Ubuntu 26.04 / Python 3.14.11, so `pytz==2026.6` is pinned explicitly in `requirements.txt`.
+- **What I'd do next:** run the paid Claude Opus 5.5 evaluation against the `2026-11-13` snapshot and record the real score, cost, latency and failure cases; compare against a cheaper model or lower effort; and try hybrid search if synonym misses hurt the "why" questions.
 
 ## Tech Stack
 
@@ -137,12 +135,6 @@ seconds, tool calls per question, and total cost.
 | Data guide | YAML (pyyaml) |
 | CI | GitHub Actions (lint, tests, evaluation) |
 
-## How I Built This
+## License
 
-I built this repository across 8 staged commits with an AI pair-programmer: for each stage I read through the change, reviewed the diff, ran `ruff` and `pytest`, and committed it myself before moving on. A few things I verified directly on Ubuntu 26.04 / Python 3.14.11:
-
-- Caught a missing dependency in a clean venv: DuckDB 2.0.0 raised `ModuleNotFoundError: No module named 'pytz'` when reading UTC timestamps from `meta.sync` in `describe_sync()`, so I pinned `pytz==2026.6` in `requirements.txt` (`d21c420`).
-- Reproduced the plain `read_only=True` DuckDB leak directly on Linux by reading `/etc/passwd` via `read_csv`, confirming why `enable_external_access = False` and `lock_configuration = true` are needed in `agent/safe_sql.py`.
-- Built and smoke-tested the `Dockerfile` (`python:3.14-slim`) using a temporary wheelhouse mounted from my WSL pip cache (`20.0s` build; `docker run --rm zambia-agent tables` returned all 8 snapshot tables with newest rate `2026-11-13`). The uncached container PyPI download stalled around `19.8 kB/s` on `duckdb-2.0.0` and was canceled before finishing, so uncached build time was not measured.
-
-The automated suite (`146` tests), SQL guardrails, bulletin search, tracing, and `12/30` keyword baseline are all verified locally. The paid Claude Opus 5.5 evaluation has not been run yet—I will add the real score, cost, latency, and failure notes once I run it against the `2026-11-13` snapshot.
+MIT – see LICENSE.
